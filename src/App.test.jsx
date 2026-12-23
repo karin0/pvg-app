@@ -40,7 +40,7 @@ beforeEach(() => {
       return Response.json(backend.scores)
     }
     backend.selects.push(JSON.parse(init.body))
-    return Response.json({ items: backend.pids.map(item) })
+    return Response.json({ items: backend.items ?? backend.pids.map(item) })
   })
 })
 
@@ -186,6 +186,39 @@ describe('Freeze Order', () => {
     fireEvent.click(screen.getByText('$above:1'))
     await waitFor(() => expect(backend.selects.length).toBe(2))
     expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('Text tiles', () => {
+  const viewer = () => document.querySelector('.react-images__view-image')
+  const track = () => document.querySelectorAll('.react-images__view-image')
+
+  beforeEach(() => {
+    backend.env = { illust_prefix: 'https://posts/' }
+    backend.items = [
+      item(1),
+      [2, 'words\nalone', 1, 'writer', [], [], '', 1],
+      item(3),
+    ]
+  })
+
+  for (const expanded of [false, true])
+    it(`show an illust without pages as its title, linked, with Expanded ${expanded ? 'on' : 'off'}`, async () => {
+      localStorage.setItem(`expanded:${env.backend.name}`, `${expanded}`)
+      await load()
+      const text = await screen.findByText(/words\s+alone/)
+      expect(text.closest('a').href).toBe('https://posts/2')
+      expect(screen.getByText('writer')).not.toBeNull()
+      expect(document.querySelectorAll('img').length).toBe(2)
+    })
+
+  it('are left out of the viewer', async () => {
+    await load()
+    fireEvent.click(await screen.findByAltText('t3'))
+    await waitFor(() => expect(viewer()).not.toBeNull())
+    const shown = Array.from(track(), (img) => img.src)
+    expect(shown.some((src) => src.endsWith('img/3/0'))).toBe(true)
+    expect(shown.every((src) => /img\/[13]\/0$/.test(src))).toBe(true)
   })
 })
 

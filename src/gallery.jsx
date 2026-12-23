@@ -9,6 +9,7 @@ import {
   IconButton,
   ImageListItemBar,
   Link,
+  Paper,
   Typography,
   useMediaQuery,
   useTheme,
@@ -389,6 +390,39 @@ function CarouselModal(props) {
 
 const ModalCallbacksContext = React.createContext(undefined)
 
+// The tile of an illust that the backend serves without pages, whose title is
+// all there is to show of it.
+function TextTile(props) {
+  const { img } = props
+  const env = useContext(EnvContext)
+  return (
+    <Paper
+      variant="outlined"
+      component="a"
+      href={illust_url(img, env)}
+      target="_blank"
+      rel="noreferrer"
+      sx={{
+        display: 'block',
+        p: 1.5,
+        maxHeight: '80vh',
+        overflowY: 'auto',
+        textDecoration: 'none',
+      }}
+    >
+      <Typography
+        variant="body2"
+        sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+      >
+        {img.title}
+      </Typography>
+      <Typography variant="caption" color="text.secondary">
+        {img.author}
+      </Typography>
+    </Paper>
+  )
+}
+
 // The pagination re-creates an element for every mounted page on each range
 // change. PvgGallery holds each `images` array identity stable, so this memo
 // turns those into bailouts.
@@ -435,6 +469,7 @@ const GalleryView = React.memo(function GalleryView(props) {
         >
           {column.map((i) => {
             const img = images[i]
+            if (!img.ori) return <TextTile key={img.iid} img={img} />
             const { pages } = img
             const score = img.meta?.score
             // meta.pc indicates the illust's real page count where we got
@@ -444,7 +479,10 @@ const GalleryView = React.memo(function GalleryView(props) {
             const open =
               pages && pages.length > 1
                 ? () => show_images(img.pages, 0)
-                : () => show_images(images, i)
+                : () => {
+                    const viewable = images.filter((o) => o.ori)
+                    show_images(viewable, viewable.indexOf(img))
+                  }
             const image = (
               <img
                 src={host + img.ori}
@@ -761,11 +799,8 @@ function PvgGallery(props) {
       if (reversed) imgs.reverse()
     }
     if (grouped) imgs = group_by_author(imgs)
-    if (expanded) return imgs.flatMap((o) => o.pages)
-    return imgs.map((o) => ({
-      ...o.pages[0],
-      pages: o.pages,
-    }))
+    if (expanded) return imgs.flatMap((o) => (o.pages.length ? o.pages : [o]))
+    return imgs.map((o) => ({ ...o, ...o.pages[0] }))
   }, [illusts, resorted, by_score, reversed, grouped, expanded])
 
   // The page array identity must survive re-renders: GalleryPagination hands
