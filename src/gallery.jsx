@@ -22,6 +22,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import * as ReactDOM from 'react-dom'
 import Carousel, { Modal, ModalGateway } from 'react-images'
@@ -390,6 +391,28 @@ function CarouselModal(props) {
 
 const ModalCallbacksContext = React.createContext(undefined)
 
+function on_resize(f) {
+  window.addEventListener('resize', f)
+  return () => window.removeEventListener('resize', f)
+}
+
+// The share of the window's height that a TextTile may fill before it scrolls.
+const TEXT_TILE_MAX = 0.8
+
+// The height of a TextTile of the given width, estimated from its style: 14px
+// text on 20px lines, where a letter is about half as wide as a CJK character,
+// with the padding, the border and the author's line around it.
+function text_tile_height(title, width) {
+  const row = width - 26
+  let lines = 0
+  for (const line of title.split('\n')) {
+    let w = 0
+    for (const c of line) w += c < '\u1100' ? 7 : 14
+    lines += Math.max(1, Math.ceil(w / row))
+  }
+  return Math.min(window.innerHeight * TEXT_TILE_MAX, lines * 20 + 46)
+}
+
 // The tile of an illust that the backend serves without pages, whose title is
 // all there is to show of it.
 function TextTile(props) {
@@ -405,7 +428,7 @@ function TextTile(props) {
       sx={{
         display: 'block',
         p: 1.5,
-        maxHeight: '80vh',
+        maxHeight: `${TEXT_TILE_MAX * 100}vh`,
         overflowY: 'auto',
         textDecoration: 'none',
       }}
@@ -431,6 +454,9 @@ const GalleryView = React.memo(function GalleryView(props) {
   const md = useMediaQuery(theme.breakpoints.up('md'))
   const cols = md ? 3 : 2
   const gap = md ? 4 : 2
+  const window_width = useSyncExternalStore(on_resize, () => window.innerWidth)
+  // The container of the gallery stops growing at the lg breakpoint.
+  const width = Math.min(window_width, theme.breakpoints.values.lg) / cols
 
   const { show_title, goto_link } = useContext(GalleryOptionsContext)
   const show_images = useContext(ModalCallbacksContext)
@@ -447,10 +473,11 @@ const GalleryView = React.memo(function GalleryView(props) {
     images.forEach((img, i) => {
       const k = heights.indexOf(Math.min(...heights))
       columns[k].push(i)
-      heights[k] += img.w && img.h ? img.h / img.w : 1
+      if (!img.ori) heights[k] += text_tile_height(img.title, width) / width
+      else heights[k] += img.w && img.h ? img.h / img.w : 1
     })
     return columns
-  }, [images, cols])
+  }, [images, cols, width])
 
   return (
     <Box sx={{ display: 'flex', gap: `${gap}px` }}>

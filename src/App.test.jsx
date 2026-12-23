@@ -212,6 +212,54 @@ describe('Text tiles', () => {
       expect(document.querySelectorAll('img').length).toBe(2)
     })
 
+  it('fill the columns by the length of their text', async () => {
+    const text = (pid, title) => [pid, title, 1, 'a', [], [], '', 1]
+    const long = 'あ'.repeat(3000)
+    backend.items = [
+      item(1),
+      text(2, 'short'),
+      item(3),
+      text(4, long),
+      item(5),
+      item(6),
+      item(7),
+    ]
+    await load()
+    const column = (el) => el.closest('a, div').parentElement
+    const photo = (pid) => column(screen.getByAltText(`t${pid}`))
+    const right = column(await screen.findByText('short'))
+    const left = photo(1)
+    expect(right).not.toBe(left)
+    // The columns are 1 and 0.1 times as high as they are wide, then 1 and 1.1.
+    expect(photo(3)).toBe(right)
+    // The long text makes them 2.2 and 1.1, so two photos in a row go right.
+    expect(column(screen.getByText(long))).toBe(left)
+    expect(photo(5)).toBe(right)
+    expect(photo(6)).toBe(right)
+    expect(photo(7)).toBe(left)
+  })
+
+  it('fill the columns anew when the window is resized', async () => {
+    // Eight lines in a column of 150px, and three in one of 512px.
+    const title = 'あ'.repeat(70)
+    backend.items = [[1, title, 1, 'a', [], [], '', 1], item(2), item(3)]
+    const column = (el) => el.closest('a, div').parentElement
+    const text_and_last_share = () =>
+      column(screen.getByText(title)) === column(screen.getByAltText('t3'))
+    const wide = window.innerWidth
+    try {
+      window.innerWidth = 300
+      await load()
+      await screen.findByText(title)
+      expect(text_and_last_share()).toBe(false)
+      window.innerWidth = wide
+      fireEvent(window, new Event('resize'))
+      expect(text_and_last_share()).toBe(true)
+    } finally {
+      window.innerWidth = wide
+    }
+  })
+
   it('are left out of the viewer', async () => {
     await load()
     fireEvent.click(await screen.findByAltText('t3'))
