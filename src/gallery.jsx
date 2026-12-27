@@ -36,7 +36,8 @@ import { unless_selecting } from './util'
 const TagUpdaterContext = React.createContext()
 const FilterTagsContext = React.createContext()
 // `{states: Map(pid -> {state: 'pending' | 'done' | 'error', message}),
-// add(pid)}`, or null when `/env` names no bookmark endpoint.
+// add(pid), dim}`, where `dim` fades the images of the bookmarked illusts, or
+// null when `/env` names no bookmark endpoint.
 const BookmarkContext = React.createContext(null)
 // The picked score source's url, or null.
 const ScoreSourceContext = React.createContext(null)
@@ -154,6 +155,21 @@ function BookmarkButton(props) {
     >
       {state === 'done' ? <FavoriteIcon /> : <FavoriteBorderIcon />}
     </IconButton>
+  )
+}
+
+// A bookmarked image fades in place under Dim Bookmarked, faint enough to pass
+// over and still recognizable after a misclick.
+function TileImage(props) {
+  const { pid, style, alt, ...rest } = props
+  const bookmarks = useContext(BookmarkContext)
+  const dim = bookmarks?.dim && bookmarks.states.get(pid)?.state === 'done'
+  return (
+    <img
+      {...rest}
+      alt={alt}
+      style={dim ? { ...style, opacity: 0.12 } : style}
+    />
   )
 }
 
@@ -511,7 +527,8 @@ const GalleryView = React.memo(function GalleryView(props) {
                     show_images(viewable, viewable.indexOf(img))
                   }
             const image = (
-              <img
+              <TileImage
+                pid={img.pid}
                 src={host + img.ori}
                 loading="lazy"
                 onClick={goto_link ? undefined : open}

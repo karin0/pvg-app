@@ -10,9 +10,9 @@ vi.hoisted(() => vi.stubEnv('VITE_SCORE_URLS', 'image=http://scores/image'))
 // useStorage suffixes each key with the backend's name.
 const SNAPSHOT = `snapshot:${env.backend.name}`
 
-// The backend is the network boundary: `/env`, `/select`, the score source and
-// its details answer from this state, and every `/select` and score request
-// body is recorded.
+// The backend is the network boundary: `/env`, `/select`, the bookmark
+// endpoint, the score source and its details answer from this state, and every
+// `/select` and score request body is recorded.
 let backend
 
 function item(pid) {
@@ -28,6 +28,7 @@ beforeEach(() => {
     scores: {},
     score_asks: [],
     details: {},
+    bookmark: () => new Response(),
   }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (url.endsWith('env')) return Response.json(backend.env)
@@ -39,6 +40,7 @@ beforeEach(() => {
       backend.score_asks.push(JSON.parse(init.body))
       return Response.json(backend.scores)
     }
+    if (url === 'http://bookmark') return backend.bookmark()
     backend.selects.push(JSON.parse(init.body))
     return Response.json({ items: backend.items ?? backend.pids.map(item) })
   })
@@ -280,6 +282,53 @@ describe('Refresh', () => {
     await waitFor(() => expect(backend.selects.length).toBe(2))
     // Frozen by the default switch, so the new illust stays out.
     await waitFor(() => expect(gallery_order()).toEqual([1, 2]))
+  })
+})
+
+describe('Dim Bookmarked', () => {
+  const image = (pid) => screen.getByAltText(`t${pid}`)
+  const dim = (pid) => image(pid).style.opacity !== ''
+  const heart = (pid) =>
+    image(pid).parentElement.querySelector('.MuiIconButton-root')
+
+  beforeEach(() => {
+    backend.env = { bookmark_url: 'http://bookmark' }
+    backend.pids = [1, 2]
+    localStorage.setItem(`dim_bookmarked:${env.backend.name}`, 'true')
+  })
+
+  it('fades the image of a bookmarked illust in place, across reloads', async () => {
+    const view = await load()
+    expect(dim(1)).toBe(false)
+    fireEvent.click(heart(1))
+    await waitFor(() => expect(dim(1)).toBe(true))
+    expect(dim(2)).toBe(false)
+    expect(gallery_order()).toEqual([1, 2])
+    view.unmount()
+
+    await load()
+    expect(dim(1)).toBe(true)
+    expect(gallery_order()).toEqual([1, 2])
+
+    fireEvent.click(screen.getByLabelText('controls'))
+    fireEvent.click(screen.getByLabelText('Dim Bookmarked'))
+    expect(dim(1)).toBe(false)
+  })
+
+  it('keeps the image of a failed bookmark', async () => {
+    backend.bookmark = () => new Response('Rate Limit', { status: 500 })
+    await load()
+    fireEvent.click(heart(1))
+    await screen.findByText(/Rate Limit/)
+    expect(dim(1)).toBe(false)
+  })
+
+  it('has no switch on a backend without a bookmark endpoint', async () => {
+    backend.env = {}
+    await load()
+    fireEvent.click(screen.getByLabelText('controls'))
+    expect(screen.getByLabelText('Group by User')).not.toBeNull()
+    expect(screen.queryByLabelText('Dim Bookmarked')).toBeNull()
   })
 })
 

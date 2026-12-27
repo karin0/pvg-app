@@ -123,6 +123,7 @@ function App() {
   const [resorted, set_resorted] = useSwitch('resorted')
   const [reversed, set_reversed] = useSwitch('reversed')
   const [grouped, set_grouped] = useSwitch('grouped')
+  const [dim_bookmarked, set_dim_bookmarked] = useSwitch('dim_bookmarked')
   const [expanded, set_expanded] = useSwitch('expanded')
   const [show_title, set_show_title] = useSwitch('show_title')
   const [goto_link, set_goto_link] = useSwitch('goto_link')
@@ -198,8 +199,8 @@ function App() {
         (error) => fail(pid, error.message),
       )
     }
-    return { states, add }
-  }, [bookmark_url, bookmarked, bookmark_tried, set_bookmarked])
+    return { states, add, dim: dim_bookmarked }
+  }, [bookmark_url, bookmarked, bookmark_tried, dim_bookmarked, set_bookmarked])
 
   const [resp, missing] = useMemo(() => {
     if (!result) return [[], 0]
@@ -297,6 +298,15 @@ function App() {
       : []),
     { label: 'Reversed', checked: reversed, setChecked: set_reversed },
     { label: 'Group by User', checked: grouped, setChecked: set_grouped },
+    ...(bookmark_url
+      ? [
+          {
+            label: 'Dim Bookmarked',
+            checked: dim_bookmarked,
+            setChecked: set_dim_bookmarked,
+          },
+        ]
+      : []),
     { label: 'Expanded', checked: expanded, setChecked: set_expanded },
     { label: 'Show Titles', checked: show_title, setChecked: set_show_title },
     { label: 'Go to Link', checked: goto_link, setChecked: set_goto_link },
