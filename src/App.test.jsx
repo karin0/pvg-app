@@ -126,6 +126,19 @@ describe('Freeze Order', () => {
     view.unmount()
   })
 
+  it('counts the illusts that arrived after the order was pinned', async () => {
+    backend.pids = [1, 2, 3]
+    let view = await load()
+    expect(caption()).not.toMatch(/new/)
+    view.unmount()
+
+    backend.pids = [5, 4, 3, 1]
+    view = await load()
+    await waitFor(() => expect(gallery_order()).toEqual([1, 3]))
+    expect(caption()).toMatch(/, 1 missing, 2 new$/)
+    view.unmount()
+  })
+
   it('follows the backend order while off', async () => {
     backend.env = {}
     backend.pids = [1, 2]

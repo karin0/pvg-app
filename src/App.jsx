@@ -250,16 +250,22 @@ function App() {
     return { states, add, dim: dim_bookmarked }
   }, [bookmark_url, bookmarked, bookmark_tried, dim_bookmarked, set_bookmarked])
 
-  const [resp, missing] = useMemo(() => {
-    if (!result) return [[], 0]
-    if (!pinned) return [result.items, 0]
+  // `missing` counts the pinned illusts the result lacks, and `arrived` those of
+  // the result that wait for the next order.
+  const [resp, missing, arrived] = useMemo(() => {
+    if (!result) return [[], 0, 0]
+    if (!pinned) return [result.items, 0, 0]
     const by_pid = new Map(result.items.map((o) => [o.pid, o]))
     const kept = []
     for (const pid of pinned.pids) {
       const o = by_pid.get(pid)
       if (o) kept.push(o)
     }
-    return [kept, pinned.pids.length - kept.length]
+    return [
+      kept,
+      pinned.pids.length - kept.length,
+      result.items.length - kept.length,
+    ]
   }, [result, pinned])
 
   // The picked source's latest scores, tagged with its url. Scores belong to
@@ -323,9 +329,10 @@ function App() {
             {`, ${missing} missing`}
           </Box>
         )}
+        {arrived > 0 && `, ${arrived} new`}
       </>
     )
-  }, [images, missing])
+  }, [images, missing, arrived])
 
   // Freeze Order comes first, followed by the switches it holds.
   const gallery_switches = [
