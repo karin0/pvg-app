@@ -38,7 +38,12 @@ import {
 } from './gallery'
 import ListboxComponent from './Listbox'
 import { getTheme } from './theme'
-import { unless_selecting, useSharedStorage, useStorage } from './util'
+import {
+  backend_key,
+  unless_selecting,
+  useSharedStorage,
+  useStorage,
+} from './util'
 
 function compare(a, b) {
   if (a < b) return -1
@@ -72,6 +77,10 @@ const reg_bad = new RegExp(
 )
 
 const BOOKMARK_DONE = { state: 'done' }
+
+// The illust at the top of the screen under Freeze Order, `{pid, iid}`. It is
+// written on every scroll, so it stays out of the React state.
+const POSITION_KEY = backend_key('position')
 
 function get_tag_list(imgs) {
   const s = new Map()
@@ -156,12 +165,34 @@ function App() {
   // grouped by user, so a group stays in place when its first illust is gone.
   const [snapshot, set_snapshot] = useStorage('snapshot', null)
   useEffect(() => {
-    if (frozen && result?.items.length && result.key !== snapshot?.key)
+    if (frozen && result?.items.length && result.key !== snapshot?.key) {
+      localStorage.removeItem(POSITION_KEY)
       set_snapshot({
         key: result.key,
         pids: group_by_author(result.items).map((o) => o.pid),
       })
+    }
   }, [frozen, result, snapshot, set_snapshot])
+
+  // Where the reader left the pinned order, or null while none applies.
+  const pinned = frozen && snapshot?.key === result?.key ? snapshot : null
+  const position = useMemo(() => {
+    if (!pinned) return null
+    const save = ({ pid, iid }) =>
+      localStorage.setItem(POSITION_KEY, JSON.stringify({ pid, iid }))
+    // The index to resume at. An illust that is gone gives way to the next one
+    // left of the pinned order.
+    const find = (images) => {
+      const saved = JSON.parse(localStorage.getItem(POSITION_KEY))
+      if (!saved) return null
+      const exact = images.findIndex((o) => o.iid === saved.iid)
+      if (exact >= 0) return exact
+      const rest = new Set(pinned.pids.slice(pinned.pids.indexOf(saved.pid)))
+      const next = images.findIndex((o) => rest.has(o.pid))
+      return next >= 0 ? next : Math.max(0, images.length - 1)
+    }
+    return { save, find }
+  }, [pinned])
 
   const confirm_discard = () =>
     !(frozen && snapshot) ||
@@ -221,15 +252,15 @@ function App() {
 
   const [resp, missing] = useMemo(() => {
     if (!result) return [[], 0]
-    if (!(frozen && snapshot?.key === result.key)) return [result.items, 0]
+    if (!pinned) return [result.items, 0]
     const by_pid = new Map(result.items.map((o) => [o.pid, o]))
     const kept = []
-    for (const pid of snapshot.pids) {
+    for (const pid of pinned.pids) {
       const o = by_pid.get(pid)
       if (o) kept.push(o)
     }
-    return [kept, snapshot.pids.length - kept.length]
-  }, [result, frozen, snapshot])
+    return [kept, pinned.pids.length - kept.length]
+  }, [result, pinned])
 
   // The picked source's latest scores, tagged with its url. Scores belong to
   // illusts rather than to a result, so they stay on screen while the next
@@ -651,6 +682,7 @@ function App() {
                       <PvgGallery
                         images={images}
                         locating_id={locating_id}
+                        position={position}
                         resorted={resorted}
                         by_score={by_score}
                         reversed={reversed}

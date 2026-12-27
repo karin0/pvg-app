@@ -627,7 +627,11 @@ const PREFETCH_MARGIN = '600px'
 // range on the target page, so a jump costs one page no matter how far it goes
 // and the pages behind it come back by scrolling up.
 function GalleryPagination(props) {
-  const { pages, initial_index } = props
+  const { pages, position } = props
+  // Read once per mount, since the position moves with every scroll.
+  const [initial_index] = useState(
+    () => position?.find(pages.flat()) ?? props.initial_index,
+  )
   const page_els = useRef(new Map())
   const pending = useRef(initial_index || null)
   // Viewport position a page held before a prepend pushed it down. Viewport
@@ -711,6 +715,27 @@ function GalleryPagination(props) {
     if (p >= start && p < end) settle()
     else set_range([p, p + 1])
   }
+
+  useEffect(() => {
+    if (!position || !total) return
+    let frame = 0
+    const save = () => {
+      frame = 0
+      // A seek that has yet to land leaves the screen short of its target.
+      if (pending.current !== null) return
+      const i = Math.round(measure(window.scrollY + HEADER_OFFSET))
+      position.save(pages[Math.floor(i / images_per_page)][i % images_per_page])
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(save)
+    }
+    schedule()
+    window.addEventListener('scroll', schedule, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+    }
+  }, [position, pages, total, measure])
 
   const has_top = start > 0
   const has_bottom = end < pages.length
@@ -829,6 +854,7 @@ function PvgGallery(props) {
     show_title,
     goto_link,
     locating_id,
+    position,
   } = props
 
   const illusts = props.images
@@ -889,6 +915,7 @@ function PvgGallery(props) {
         <GalleryPagination
           pages={layout.pages}
           initial_index={layout.initial_index}
+          position={position}
           key={layout.key}
         />
       </GalleryOptionsContext.Provider>

@@ -348,6 +348,94 @@ describe('Refresh', () => {
   })
 })
 
+describe('Reading position', () => {
+  // The one mounted page of the gallery is 1000px high below the header, so its
+  // 50 illusts are 20px apart.
+  const HEADER = 64
+  const top_of = (index) => (index % 50) * 20
+  const scroll = (y) => {
+    window.scrollY = y
+    fireEvent.scroll(window)
+    return act(() => new Promise((f) => requestAnimationFrame(f)))
+  }
+  const range = (from, to) =>
+    Array.from({ length: to - from }, (_, i) => from + i)
+
+  beforeEach(() => {
+    window.scrollY = 0
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: HEADER - window.scrollY, height: 1000 }),
+    )
+    vi.spyOn(window, 'scrollTo').mockImplementation((_, y) => {
+      window.scrollY = y
+    })
+    backend.pids = range(1, 121)
+  })
+
+  // Leaves illust 81 at the top of the screen and closes the page.
+  async function leave_at_81() {
+    localStorage.setItem(
+      `position:${env.backend.name}`,
+      JSON.stringify({ pid: 1, iid: 200 }),
+    )
+    const first = await load()
+    // Pinning a new order starts it from the top.
+    expect(window.scrollY).toBe(0)
+    first.unmount()
+    localStorage.setItem(
+      `position:${env.backend.name}`,
+      JSON.stringify({ pid: 61, iid: 61 * 200 }),
+    )
+    const second = await load()
+    expect(window.scrollY).toBe(top_of(60))
+    await scroll(top_of(80))
+    second.unmount()
+    window.scrollY = 0
+  }
+
+  it('resumes at the illust that was at the top of the screen', async () => {
+    await leave_at_81()
+    await load()
+    expect(screen.queryByAltText('t1')).toBeNull()
+    expect(screen.getByAltText('t81')).not.toBeNull()
+    expect(window.scrollY).toBe(top_of(80))
+  })
+
+  it('resumes at the next illust when that one is gone', async () => {
+    await leave_at_81()
+    backend.pids = [...range(1, 81), ...range(83, 121)]
+    await load()
+    // Illust 83 takes index 80.
+    expect(window.scrollY).toBe(top_of(80))
+  })
+
+  it('opens an empty result', async () => {
+    await leave_at_81()
+    backend.pids = []
+    await load()
+    expect(screen.getByLabelText('controls')).not.toBeNull()
+  })
+
+  it('starts a new order from the top', async () => {
+    await leave_at_81()
+    localStorage.setItem(`tags_curr:${env.backend.name}`, '["tag"]')
+    const view = await load()
+    expect(window.scrollY).toBe(0)
+    expect(screen.getByAltText('t1')).not.toBeNull()
+    view.unmount()
+    await load()
+    expect(window.scrollY).toBe(0)
+  })
+
+  it('is kept only under Freeze Order', async () => {
+    await leave_at_81()
+    localStorage.setItem(`frozen:${env.backend.name}`, 'false')
+    await load()
+    expect(window.scrollY).toBe(0)
+    expect(screen.getByAltText('t1')).not.toBeNull()
+  })
+})
+
 describe('Dim Bookmarked', () => {
   const image = (pid) => screen.getByAltText(`t${pid}`)
   const dim = (pid) => image(pid).style.opacity !== ''

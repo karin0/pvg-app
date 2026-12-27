@@ -9,6 +9,8 @@ globalThis.IntersectionObserver = class {
 }
 window.scrollTo = () => {}
 window.scrollBy = () => {}
+// jsdom lays nothing out, and the gallery divides by the height of its pages.
+Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { value: 1000 })
 
 afterEach(() => {
   cleanup()
