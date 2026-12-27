@@ -900,6 +900,7 @@ export {
   BookmarkContext,
   EnvContext,
   FilterTagsContext,
+  group_by_author,
   PvgGallery,
   ScoreSourceContext,
   TagUpdaterContext,

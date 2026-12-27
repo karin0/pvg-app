@@ -31,6 +31,7 @@ import {
   BookmarkContext,
   EnvContext,
   FilterTagsContext,
+  group_by_author,
   PvgGallery,
   ScoreSourceContext,
   TagUpdaterContext,
@@ -120,15 +121,27 @@ function App() {
     const [v, set_v] = useStorage(key, null)
     return [v ?? (env?.switch_defaults ?? []).includes(key), set_v]
   }
-  const [resorted, set_resorted] = useSwitch('resorted')
-  const [reversed, set_reversed] = useSwitch('reversed')
-  const [grouped, set_grouped] = useSwitch('grouped')
-  const [dim_bookmarked, set_dim_bookmarked] = useSwitch('dim_bookmarked')
+  // Freeze Order holds each switch that would reorder the illusts or bring back
+  // the handled ones at one value, and leaves its stored value untouched.
+  const [frozen, set_frozen] = useSwitch('frozen')
+  const useLockedSwitch = (key, frozen_value) => {
+    const [v, set_v] = useSwitch(key)
+    return [frozen ? frozen_value : v, set_v]
+  }
+  const [resorted, set_resorted] = useLockedSwitch('resorted', false)
+  const [score_sorted, set_score_sorted] = useLockedSwitch(
+    'score_sorted',
+    false,
+  )
+  const [reversed, set_reversed] = useLockedSwitch('reversed', false)
+  const [grouped, set_grouped] = useLockedSwitch('grouped', true)
+  const [dim_bookmarked, set_dim_bookmarked] = useLockedSwitch(
+    'dim_bookmarked',
+    true,
+  )
   const [expanded, set_expanded] = useSwitch('expanded')
   const [show_title, set_show_title] = useSwitch('show_title')
   const [goto_link, set_goto_link] = useSwitch('goto_link')
-  const [frozen, set_frozen] = useSwitch('frozen')
-  const [score_sorted, set_score_sorted] = useSwitch('score_sorted')
 
   // The picked score source replaces the backend's own scores. Sort by Score
   // and Sort by Date exclude each other; with both stored on, the date wins.
@@ -139,11 +152,15 @@ function App() {
   // Freeze Order pins the membership and order of the first non-empty result
   // for the current filters, so a round read across reloads keeps its
   // positions while the item data stays fresh. An empty result stays unpinned,
-  // since pinning it would hide every later arrival.
+  // since pinning it would hide every later arrival. The pinned order is already
+  // grouped by user, so a group stays in place when its first illust is gone.
   const [snapshot, set_snapshot] = useStorage('snapshot', null)
   useEffect(() => {
     if (frozen && result?.items.length && result.key !== snapshot?.key)
-      set_snapshot({ key: result.key, pids: result.items.map((o) => o.pid) })
+      set_snapshot({
+        key: result.key,
+        pids: group_by_author(result.items).map((o) => o.pid),
+      })
   }, [frozen, result, snapshot, set_snapshot])
 
   const confirm_discard = () =>
@@ -279,37 +296,8 @@ function App() {
     )
   }, [images, missing])
 
+  // Freeze Order comes first, followed by the switches it holds.
   const gallery_switches = [
-    {
-      label: 'Sort by Date',
-      checked: resorted,
-      setChecked: set_resorted,
-      disabled: by_score,
-    },
-    ...(score_url
-      ? [
-          {
-            label: 'Sort by Score',
-            checked: score_sorted,
-            setChecked: set_score_sorted,
-            disabled: resorted,
-          },
-        ]
-      : []),
-    { label: 'Reversed', checked: reversed, setChecked: set_reversed },
-    { label: 'Group by User', checked: grouped, setChecked: set_grouped },
-    ...(bookmark_url
-      ? [
-          {
-            label: 'Dim Bookmarked',
-            checked: dim_bookmarked,
-            setChecked: set_dim_bookmarked,
-          },
-        ]
-      : []),
-    { label: 'Expanded', checked: expanded, setChecked: set_expanded },
-    { label: 'Show Titles', checked: show_title, setChecked: set_show_title },
-    { label: 'Go to Link', checked: goto_link, setChecked: set_goto_link },
     {
       label: 'Freeze Order',
       checked: frozen,
@@ -321,6 +309,47 @@ function App() {
         }
       },
     },
+    {
+      label: 'Group by User',
+      checked: grouped,
+      setChecked: set_grouped,
+      disabled: frozen,
+    },
+    ...(bookmark_url
+      ? [
+          {
+            label: 'Dim Bookmarked',
+            checked: dim_bookmarked,
+            setChecked: set_dim_bookmarked,
+            disabled: frozen,
+          },
+        ]
+      : []),
+    {
+      label: 'Sort by Date',
+      checked: resorted,
+      setChecked: set_resorted,
+      disabled: frozen || by_score,
+    },
+    ...(score_url
+      ? [
+          {
+            label: 'Sort by Score',
+            checked: score_sorted,
+            setChecked: set_score_sorted,
+            disabled: frozen || resorted,
+          },
+        ]
+      : []),
+    {
+      label: 'Reversed',
+      checked: reversed,
+      setChecked: set_reversed,
+      disabled: frozen,
+    },
+    { label: 'Expanded', checked: expanded, setChecked: set_expanded },
+    { label: 'Show Titles', checked: show_title, setChecked: set_show_title },
+    { label: 'Go to Link', checked: goto_link, setChecked: set_goto_link },
   ]
 
   function update() {

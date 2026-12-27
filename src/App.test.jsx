@@ -181,6 +181,69 @@ describe('Freeze Order', () => {
     expect(localStorage.getItem(SNAPSHOT)).toBe('null')
   })
 
+  it('holds the switches that would reorder it or show handled illusts', async () => {
+    const stored = {
+      resorted: true,
+      score_sorted: true,
+      reversed: true,
+      grouped: false,
+      dim_bookmarked: false,
+    }
+    for (const [key, v] of Object.entries(stored))
+      localStorage.setItem(`${key}:${env.backend.name}`, `${v}`)
+    localStorage.setItem(`score_source:${env.backend.name}`, '"image"')
+    backend.env = { ...backend.env, bookmark_url: 'http://bookmark' }
+    const by = (pid, aid) => item(pid).with(2, aid)
+    backend.items = [by(1, 1), by(3, 2), by(2, 1)]
+    backend.scores = { 1: 1, 2: 2, 3: 3 }
+    await load()
+    await waitFor(() => expect(screen.getByText('+3.00')).not.toBeNull())
+    expect(gallery_order()).toEqual([1, 2, 3])
+
+    fireEvent.click(screen.getByLabelText('controls'))
+    const switches = () =>
+      [
+        'Sort by Date',
+        'Sort by Score',
+        'Reversed',
+        'Group by User',
+        'Dim Bookmarked',
+      ].map((label) => screen.getByLabelText(label))
+    expect(switches().map((s) => s.checked)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ])
+    expect(switches().every((s) => s.disabled)).toBe(true)
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByLabelText('Freeze Order'))
+    expect(switches().map((s) => s.checked)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
+    await waitFor(() => expect(gallery_order()).toEqual([1, 2, 3]))
+    fireEvent.click(screen.getByLabelText('Reversed'))
+    await waitFor(() => expect(gallery_order()).toEqual([3, 2, 1]))
+  })
+
+  it("keeps a user's group in place when its first illust is gone", async () => {
+    const by = (pid, aid) => item(pid).with(2, aid)
+    backend.items = [by(1, 1), by(2, 2), by(3, 1)]
+    const view = await load()
+    await waitFor(() => expect(gallery_order()).toEqual([1, 3, 2]))
+    view.unmount()
+
+    backend.items = [by(2, 2), by(3, 1)]
+    await load()
+    await waitFor(() => expect(gallery_order()).toEqual([3, 2]))
+  })
+
   it('pins without asking while no order is stored', async () => {
     backend.env = { switch_defaults: ['frozen'], filter_defaults: ['$above:1'] }
     await load()
@@ -414,6 +477,7 @@ describe('Scores', () => {
 
   it('sorts by score with unscored illusts at the tail', async () => {
     pick()
+    backend.env = {}
     localStorage.setItem(`score_sorted:${env.backend.name}`, 'true')
     backend.pids = [1, 2, 3, 4]
     backend.scores = { 2: -1, 3: 2 }
@@ -429,6 +493,7 @@ describe('Scores', () => {
 
   it('lets Sort by Date win and disables the other sort', async () => {
     pick()
+    backend.env = {}
     localStorage.setItem(`score_sorted:${env.backend.name}`, 'true')
     localStorage.setItem(`resorted:${env.backend.name}`, 'true')
     backend.pids = [1, 2, 3]
